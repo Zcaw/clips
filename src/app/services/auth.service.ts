@@ -1,8 +1,9 @@
 import { inject, Injectable } from '@angular/core';
-import { Auth, createUserWithEmailAndPassword, updateProfile, authState } from '@angular/fire/auth';
+import { Auth, createUserWithEmailAndPassword, updateProfile, authState, signOut } from '@angular/fire/auth';
 import { addDoc, doc, setDoc, collection, Firestore } from '@angular/fire/firestore';
 import IUser from '../models/user.model';
-import { delay } from 'rxjs';
+import { delay, filter, map, switchMap } from 'rxjs';
+import { ActivatedRoute, Router, NavigationEnd } from '@angular/router';
 
 @Injectable({
   providedIn: 'root'
@@ -11,9 +12,30 @@ export class AuthService {
   private auth = inject(Auth);
   private firestore = inject(Firestore);
   authState$ = authState(this.auth);
-  authStateWithDelay$ = this.authState$.pipe(
-    delay(1000)
-  );
+  authStateWithDelay$ = this.authState$.pipe(delay(1000));
+  router = inject(Router);
+  route = inject(ActivatedRoute);
+  redirect = false;
+
+  constructor() {
+    this.router.events
+    .pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map((event) => {
+        let currentRoute = this.route;
+
+        while(currentRoute.firstChild) {
+          currentRoute = currentRoute.firstChild;
+        }
+
+        return currentRoute;
+      }),
+      switchMap((route) => route.data)
+    )
+    .subscribe((data) => {
+      this.redirect = data['authOnly'] ?? false;
+    });
+  }
 
   async createUser(userData: IUser) {
     const userCred = await createUserWithEmailAndPassword(this.auth, userData.email, userData.password);
@@ -30,5 +52,11 @@ export class AuthService {
     });
 
     console.log(userCred);
+  }
+
+  async logout($event?: Event) {
+    $event?.preventDefault();
+    await signOut(this.auth);
+    if(this.redirect) await this.router.navigateByUrl('/');
   }
 }
