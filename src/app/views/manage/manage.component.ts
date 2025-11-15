@@ -1,13 +1,16 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { ClipService } from '../../services/clip.service';
 import { IClip } from '../../models/clip.model';
+import { ModalService } from '../../services/modal.service';
+import { EditComponent } from '../../video/edit/edit.component';
 
 @Component({
   selector: 'app-manage',
   standalone: true,
   imports: [
-    RouterLink
+    RouterLink,
+    EditComponent
   ],
   templateUrl: './manage.component.html',
   styleUrl: './manage.component.css'
@@ -16,9 +19,18 @@ export class ManageComponent implements OnInit {
   router = inject(Router);
   route = inject(ActivatedRoute);
   clipService = inject(ClipService);
+  modal = inject(ModalService);
 
   videoOrder = signal('1');
   clips = signal<IClip[]>([]);
+  activeClip = signal<IClip | null>(null);
+  orderedClips = computed(() => {
+    return this.clips().sort( (a, b) => {
+      return this.videoOrder() === '1' ?
+        a.timestamp.toMillis() - b.timestamp.toMillis() :
+        b.timestamp.toMillis() - a.timestamp.toMillis();
+    });
+  });
 
   async ngOnInit(){
     this.route.queryParams.subscribe((params: Params) => {
@@ -56,4 +68,39 @@ export class ManageComponent implements OnInit {
       });
   }
 
+  openModal($event: Event, clip: IClip) {
+    $event.preventDefault();
+
+    this.activeClip.set(clip);
+
+    this.modal.toggle('editClip');
+  }
+
+  update($event: IClip) {
+    const currentClips = this.clips();
+
+    currentClips.forEach( (element, index) => {
+      if(element.docID === $event.docID){
+        currentClips[index].title = $event.title;
+      }
+    });
+
+    this.clips.set(currentClips);
+  }
+
+  deleteClip($event: Event, clip: IClip) {
+    $event.preventDefault();
+
+    this.clipService.deleteClip(clip);
+
+    const currentClips = this.clips();
+
+    currentClips.forEach( (element, index) => {
+      if(element.docID === clip.docID){
+        currentClips.splice(index, 1);
+      }
+    });
+
+    this.clips.set(currentClips);
+  }
 }
